@@ -1,3 +1,4 @@
 .claude
-allesfitter/__pycache__
-allesfitter/.ipynb_checkpoints
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
