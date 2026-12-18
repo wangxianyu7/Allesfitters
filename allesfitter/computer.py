@@ -1119,12 +1119,11 @@ def rv_fct(params, inst, companion, xx=None, settings=None):
             zeta = params['host_zeta']
             ecc = params[companion+'_ecc']
             omega = np.rad2deg(np.mod( np.arctan2(params[companion+'_f_s'], params[companion+'_f_c']), 2*np.pi))
-            q1, q2 = params['host_ldc_'+inst]
-            u1 = 2*np.sqrt(q1)*q2; u2 = np.sqrt(q1)*(1-2*q2)
+            u1, u2 = params['host_ldc_'+inst]   # already in u-space: update_params() converts q -> u for every instrument (fixed 2026-12-17; was converted twice)
             # feeds beta_thermal: prefer a fitted host_teff param, else Teff_star
             # from params_star.csv (stored in settings), else the old hardcoded 5750 K
             teff_val = float(params.get('host_teff', config.BASEMENT.settings.get('host_teff', 5750.0)))
-            if np.isnan(rr*ar*period*t0*inc*lambda_r*vsini*zi*zeta*ecc*omega*q1*q2*u1*u2):
+            if np.isnan(rr*ar*period*t0*inc*lambda_r*vsini*zi*zeta*ecc*omega*u1*u2):
                 rm[in_transit_mask] = np.nan
             else:
                 try:
