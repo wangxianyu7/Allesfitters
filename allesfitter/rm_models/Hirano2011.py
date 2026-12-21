@@ -179,7 +179,7 @@ def hirano2011_rm(bjd, tp, period, e, omega, inc, ar, p, u1, u2, vsini, lam, vga
     vbeta : full Gaussian broadening β in m/s (Hirano+2011 Eq. 20)
             β = sqrt(β_thermal² + ξ² + β_IP²)
             where β_thermal = sqrt(2kB·Teff/μ_Fe), ξ = microturbulence,
-            β_IP = instrumental profile width = c/(R·2√(2ln2))
+            β_IP = instrumental profile width = c/(R·2√ln2)  (1/e half-width, Hirano Eq. 14)
             Typical value: ~3–4 km/s for G-type stars observed with R~50000 spectrograph.
     """
     bjd = np.atleast_1d(np.asarray(bjd, dtype=float))
