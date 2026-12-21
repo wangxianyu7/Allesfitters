@@ -6,11 +6,8 @@ To achieve faster modeling, I replaced ellc \citep{ellc} with PyTransit \citep{P
 
 The most notable feature of Allesfitters is its incorporation of one of the most realistic Rossiter-McLaughlin models, \cite{Hirano2011}.
 
-Compared to the \cite{Ohta2005} model, the \cite{Hirano2011} model introduces more parameters, especially microturbulent velocities ($V_\xi$) and macroturbulent velocities ($V_\zeta$). Some empirical relations can be used to calculate these parameters, followed by applying Gaussian priors on them (typically 1 km/s). For $V_\xi$, the relation of \cite{Bruntt2010} is used inside its valid range, and the Gaia-ESO Survey relation outside it \citep{Blanco2014HighResolutionSpectralLibrary, Blanco2014iSpec, Blanco2019iSpec}. For $V_\zeta$ of dwarfs and subgiants ($\log g \geq 3.5$), the relation of \cite{Doyle2014} is used inside its calibration (5200-6400 K; $\log g$ clipped to 4.0-4.6). Outside it, the \cite{Valenti2005} slope (1/650 km/s per K) is anchored to \cite{Doyle2014} at the nearest edge, so $V_\zeta$ is continuous and decreases toward cool stars. On the cool side this is \cite{Valenti2005} re-zeroed to the Doyle solar value (3.21 km/s), which \cite{Doyle2014} (Sect. 4.1.2) show agrees with their relation below 5800 K; above 6400 K it is an extrapolation. Doyle's quadratic itself is not extrapolated: it has its minimum at 5195 K and would rise again toward cool stars (8.3 km/s at 3500 K). The Gaia-ESO $V_\zeta$ relation is kept only for giants ($\log g < 3.5$); for cool dwarfs it also rises (6.9 km/s at 3500 K). $V_\zeta$ here is the radial-tangential macroturbulence of \cite{Hirano2011}.
+Compared to the \cite{Ohta2005} model, the \cite{Hirano2011} model introduces more parameters, especially microturbulent velocities ($V_\xi$) and macroturbulent velocities ($V_\zeta$). Empirical relations give the centres of Gaussian priors on them (typically 1 km/s wide). No Gaia-ESO relations are used. **$V_\zeta$** (radial-tangential, the \cite{Hirano2011} convention): for $\log g \geq 4.0$, \cite{Doyle2014} inside its calibration (5200-6400 K; $\log g$ clipped to 4.0-4.6) and, outside it, the \cite{Valenti2005} slope (1/650 km/s per K) anchored to Doyle at the nearest edge; on the cool side this is VF05 re-zeroed to the Doyle solar value, which \cite{Doyle2014} (Sect. 4.1.2) show agrees with their relation below 5800 K, and above 6400 K it is an extrapolation (Doyle's quadratic itself is not extrapolated: its minimum is at 5195 K). For giants ($\log g < 3.5$), \cite{Carney2008} Eq. 5, $\zeta_{\rm RT} = -0.80\log g + 7.33$ (calibrated on giants with $T_{\rm eff} \leq 5000$ K). Between $\log g$ 3.5 and 4.0 the two are joined linearly in $\log g$. **$V_\xi$**: \cite{Bruntt2010} inside its range ($\log g > 4$, 5000-6500 K), as in \cite{Knudstrup2024}; elsewhere \cite{Adibekyan2012} Eq. 1 ($T_{\rm eff}$ clipped to its 4500-6500 K range); for giants \cite{Holtzman2015} Eq. 1, $\xi = 2.478 - 0.325\log g$. All joins are linear blends placed where both relations are inside their calibrations.
 
-<p align="center"><img src="figures/vmac_teff.png" width="640" alt="Adopted macroturbulence V_zeta versus Teff for log g = 4.0, 4.44 and 4.7, compared with the previous Doyle + GES relation, Doyle+2014 extrapolated, and raw Valenti & Fischer 2005"></p>
-
-*Adopted $V_\zeta(T_{\rm eff})$ for three surface gravities (blue), with the previous Doyle + GES relation (dashed), Doyle+2014 extrapolated outside its calibration (dotted), and raw Valenti & Fischer (2005) (dash-dot). The shaded band is the Doyle+2014 calibration range; outside it the curves follow the VF05 slope from the Doyle edge value.*
 
 If you use this code, I would appreciate it if you cite \citep{allesfitter-paper, allesfitter-code, Wang2024}.
 Enjoy!
@@ -19,8 +16,9 @@ Tutorial for Installation and Usage: [Colab Link](https://colab.research.google.
 
 Notes:
 1. Differential rotation and convective blueshifts have not been considered yet, but it will be added later along with other new features. Stay tuned!
-2. Tracit cannot run directly on Mac computers with Apple Silicon, but we can set up a Docker container to run it.
+<!-- 2. Tracit cannot run directly on Mac computers with Apple Silicon, but we can set up a Docker container to run it. (obsolete: the Hirano+2011 RM model is now self-contained, no tracit/Linux build needed) -->
 
+<!-- Obsolete since the self-contained Hirano+2011 RM model replaced tracit: no Docker needed on Apple Silicon.
 <details>
 
 <summary>Running Allesfitters on Mac computers with Apple Silicon</summary>
@@ -32,6 +30,7 @@ docker run -d --name=ubuntu-webtop --platform linux/amd64 -e PUID=$(id -u) -e PG
 ```
 3. Open the container in Docker Desktop and install Allesfitters by following the instructions provided in the Colab notebook.
 </details>
+-->
 
 <details>
 
@@ -47,65 +46,119 @@ Mar 07, 2025: Updated README
 
 
 ```Python
-# Adapted from iSpec (https://github.com/marblestation/iSpec/blob/d21ee5125fb170d09353e937b24ff0b0049a0224/ispec/common.py#L1027)
-# and allesfast/star/broadening.py (2026-12-20). All velocities in km/s.
+# Same as allesfast/star/broadening.py (2026-12-20).
+"""
+Empirical micro- (xi) and macroturbulence (zeta) from Teff [K] and log g [cgs], in km/s,
+for the Hirano+2011 RM model (zeta = radial-tangential macroturbulence; xi in the
+b^2 = 2kT/m + xi^2 convention). No Gaia-ESO relations are used (removed 2026-12-20).
+
+zeta (macroturbulence)
+  log g >= 4.0 : Doyle et al. (2014) Eq. 8 inside 5200-6400 K (log g clipped to 4.0-4.6);
+                 outside, Doyle at the nearest Teff edge + the Valenti & Fischer (2005)
+                 slope (Teff - edge)/650. Cool side = VF05 re-zeroed to Doyle, which
+                 Doyle+2014 Sect. 4.1.2 show agrees with Eq. 8 below 5800 K; hot side is
+                 an extrapolation.
+  log g <  3.5 : Carney et al. (2008) Eq. 5, zeta_RT = -0.80 log g + 7.33 (disk + halo
+                 giants with Teff <= 5000 K; hotter giants are an extrapolation).
+  3.5 - 4.0    : linear in log g between Carney(3.5) and the dwarf value at log g = 4.0.
+
+xi (microturbulence)
+  Bruntt et al. (2010) inside its range (log g > 4.0, 5000-6500 K); elsewhere Adibekyan
+  et al. (2012, A&A 547, A36) Eq. 1 with Teff clipped to its 4500-6500 K range (valid for
+  log g 3-5). Linear blends over 5000-5250 K, 6250-6500 K and log g 4.0-4.2 (inside both
+  calibrations) join the two; pure Bruntt for 5250-6250 K, log g >= 4.2.
+  Giants: Holtzman et al. (2015, APOGEE DR12) Eq. 1, xi = 2.478 - 0.325 log g (fit to
+  log g < 3.8, [M/H] > -1), blended linearly into the dwarf relation over log g 3.0-3.8,
+  where both are inside their calibrations.
+"""
+
 import numpy as np
 
-### vmac (zeta, radial-tangential)
+
+def _clip(x, lo, hi):
+    return min(max(x, lo), hi)
+
+
+def _ramp(x, x0, x1):
+    """0 at x <= x0, 1 at x >= x1, linear in between."""
+    return _clip((x - x0) / (x1 - x0), 0.0, 1.0)
+
+
+# ---------------------------------------------------------------------------
+# Macroturbulence (vmac / zeta)
+# ---------------------------------------------------------------------------
+
 VF05_SLOPE = 1.0 / 650.0   # km/s per K, Valenti & Fischer (2005): vmac = 3.98 + (Teff-5770)/650
 
-def _vmac_doyle2014_clipped(teff, logg):
-    # Doyle et al. (2014) Eq. 8; calibrated for 5200-6400 K, logg 4.0-4.6 (logg clipped here)
-    # https://ui.adsabs.harvard.edu/abs/2014MNRAS.444.3592D/abstract
+
+def _vmac_doyle2014(teff, logg):
+    """Doyle et al. (2014) Eq. 8, log g clipped to its 4.0-4.6 calibration."""
     t0, g0 = 5777, 4.44
-    g = min(max(logg, 4.0), 4.6)
+    g = _clip(logg, 4.0, 4.6)
     return 3.21 + 2.33e-3*(teff - t0) + 2e-6*(teff - t0)**2 - 2*(g - g0)
 
-def _vmac_ges(teff, logg, feh):
-    # Gaia-ESO Survey (M. Bergemann), as implemented in iSpec; used here for giants only
-    t0, g0 = 5500, 4.0
-    if logg >= 3.5:
-        if teff >= 5000:
-            return 3*(1.15 + 7e-4*(teff-t0) + 1.2e-6*(teff-t0)**2 - 0.13*(logg-g0) + 0.13*(logg-g0)**2 - 0.37*feh - 0.07*feh**2)
-        return 3*(1.15 + 2e-4*(teff-t0) + 3.95e-7*(teff-t0)**2 - 0.13*(logg-g0) + 0.13*(logg-g0)**2)
-    return 3*(1.15 + 2.2e-5*(teff-t0) - 0.5e-7*(teff-t0)**2 - 0.1*(logg-g0) + 0.04*(logg-g0)**2 - 0.37*feh - 0.07*feh**2)
 
-def estimate_vmac(teff, logg, feh):
-    """logg >= 3.5: Doyle2014 inside 5200-6400 K; outside, Doyle at the nearest edge plus the
-    VF05 slope (cool side = VF05 re-zeroed to the 3.21 km/s Sun, Doyle+2014 Sect. 4.1.2;
-    hot side = extrapolation). logg < 3.5: GES."""
-    if logg < 3.5:
-        return max(float(_vmac_ges(teff, logg, feh)), 0.0)
-    edge = min(max(teff, 5200.0), 6400.0)
-    return max(float(_vmac_doyle2014_clipped(edge, logg) + VF05_SLOPE*(teff - edge)), 0.0)
+def _vmac_dwarf(teff, logg):
+    """Doyle inside 5200-6400 K, VF05 slope from the nearest Doyle edge outside."""
+    edge = _clip(teff, 5200.0, 6400.0)
+    return _vmac_doyle2014(edge, logg) + VF05_SLOPE * (teff - edge)
 
-### vmic (xi)
-def _vmic_bruntt2010(teff, logg, feh):
-    # Bruntt et al. (2010); valid for logg > 4, 5000 < Teff < 6500 K
-    # https://ui.adsabs.harvard.edu/abs/2010MNRAS.405.1907B/abstract
-    if logg < 4 or teff < 5000 or teff > 6500:
-        return np.nan
-    t0 = 5700
-    return 1.01 + 4.561e-4*(teff - t0) + 2.75e-7*(teff - t0)**2
 
-def _vmic_ges(teff, logg, feh):
-    # Gaia-ESO Survey (M. Bergemann); dwarfs: Teff floored at 5000 K
-    t0, g0 = 5500, 4.0
-    if logg >= 3.5:
-        t = max(teff, 5000)
-        return 1.05 + 2.51e-4*(t-t0) + 1.5e-7*(t-t0)**2 - 0.14*(logg-g0) - 0.005*(logg-g0)**2 + 0.05*feh + 0.01*feh**2
-    return 1.25 + 4.01e-4*(teff-t0) + 3.1e-7*(teff-t0)**2 - 0.14*(logg-g0) - 0.005*(logg-g0)**2 + 0.05*feh + 0.01*feh**2
+def _vmac_carney2008(logg):
+    """Carney et al. (2008) Eq. 5, radial-tangential, giants."""
+    return -0.80 * logg + 7.33
 
-def estimate_vmic(teff, logg, feh):
-    """Bruntt2010 inside its range, GES outside."""
-    v = _vmic_bruntt2010(teff, logg, feh)
-    if np.isnan(v):
-        v = _vmic_ges(teff, logg, feh)
+
+def estimate_vmac(teff, logg, feh=0.0):
+    """Macroturbulence zeta (km/s). feh is accepted for API compatibility and unused."""
+    if logg >= 4.0:
+        v = _vmac_dwarf(teff, logg)
+    elif logg < 3.5:
+        v = _vmac_carney2008(logg)
+    else:
+        w = _ramp(logg, 3.5, 4.0)
+        v = (1.0 - w) * _vmac_carney2008(3.5) + w * _vmac_dwarf(teff, 4.0)
     return max(float(v), 0.0)
 
 
-teff, logg, feh = 3678, 4.5, 0.23
-print('vmac = %.2f km/s, vmic = %.2f km/s' % (estimate_vmac(teff, logg, feh), estimate_vmic(teff, logg, feh)))
+# ---------------------------------------------------------------------------
+# Microturbulence (vmic / xi)
+# ---------------------------------------------------------------------------
+
+def _vmic_bruntt2010(teff):
+    """Bruntt et al. (2010); valid for log g > 4, 5000 < Teff < 6500 K."""
+    t0 = 5700
+    return 1.01 + 4.561e-4*(teff - t0) + 2.75e-7*(teff - t0)**2
+
+
+def _vmic_adibekyan2012(teff, logg):
+    """Adibekyan et al. (2012) Eq. 1 (HARPS FGK dwarfs, Teff 4500-6500 K, log g 3-5);
+    Teff clipped to that range (the quadratic has its minimum near 4600 K)."""
+    t = _clip(teff, 4500.0, 6500.0)
+    return 9.185 - 3.161e-3*t + 3.436e-7*t**2 - 0.316*logg
+
+
+def _vmic_holtzman2015(logg):
+    """Holtzman et al. (2015) Eq. 1, APOGEE DR12 (log g < 3.8, [M/H] > -1)."""
+    return 2.478 - 0.325 * logg
+
+
+def _vmic_dwarf(teff, logg):
+    """Bruntt inside its box, Adibekyan outside, joined by linear blends."""
+    # blends lie where BOTH relations are inside their calibrations (Bruntt never extrapolated)
+    w = (_ramp(teff, 5000.0, 5250.0) * (1.0 - _ramp(teff, 6250.0, 6500.0))
+         * _ramp(logg, 4.0, 4.2))
+    return w * _vmic_bruntt2010(teff) + (1.0 - w) * _vmic_adibekyan2012(teff, logg)
+
+
+def estimate_vmic(teff, logg, feh=0.0):
+    """Microturbulence xi (km/s). feh is accepted for API compatibility and unused."""
+    w = _ramp(logg, 3.0, 3.8)
+    v = (1.0 - w) * _vmic_holtzman2015(logg) + w * _vmic_dwarf(teff, logg)
+    return max(float(v), 0.0)
+
+
+print("zeta = %.2f km/s, xi = %.2f km/s" % (estimate_vmac(3678, 4.5), estimate_vmic(3678, 4.5)))
 ```
 
 </details>
@@ -146,6 +199,79 @@ archivePrefix = {arXiv},
         pages = {141-166},
           doi = {10.1086/430500},
        adsurl = {https://scixplorer.org/abs/2005ApJS..159..141V},
+      adsnote = {Provided by the SAO/NASA Astrophysics Data System}
+}
+
+@ARTICLE{Carney2008,
+       author = {{Carney}, Bruce W. and {Gray}, David F. and {Yong}, David and {Latham}, David W. and {Manset}, Nadine and {Zelman}, Rachel and {Laird}, John B.},
+        title = "{Rotation and Macroturbulence in Metal-Poor Field Red Giant and Red Horizontal Branch Stars}",
+      journal = {\aj},
+     keywords = {binaries: spectroscopic, Galaxy: halo, planetary systems, stars: kinematics, stars: Population II, stars: rotation, Astrophysics},
+         year = 2008,
+        month = mar,
+       volume = {135},
+       number = {3},
+        pages = {892-906},
+          doi = {10.1088/0004-6256/135/3/892},
+archivePrefix = {arXiv},
+       eprint = {0711.4984},
+ primaryClass = {astro-ph},
+       adsurl = {https://scixplorer.org/abs/2008AJ....135..892C},
+      adsnote = {Provided by the SAO/NASA Astrophysics Data System}
+}
+
+@ARTICLE{Adibekyan2012,
+       author = {{Adibekyan}, V. Zh. and {Delgado Mena}, E. and {Sousa}, S.~G. and {Santos}, N.~C. and {Israelian}, G. and {Gonz{\'a}lez Hern{\'a}ndez}, J.~I. and {Mayor}, M. and {Hakobyan}, A.~A.},
+        title = "{Exploring the {\ensuremath{\alpha}}-enhancement of metal-poor planet-hosting stars. The Kepler and HARPS samples}",
+      journal = {\aap},
+     keywords = {stars: abundances, planetary systems, Astrophysics - Earth and Planetary Astrophysics},
+         year = 2012,
+        month = nov,
+       volume = {547},
+          eid = {A36},
+        pages = {A36},
+          doi = {10.1051/0004-6361/201220167},
+archivePrefix = {arXiv},
+       eprint = {1209.6272},
+ primaryClass = {astro-ph.EP},
+       adsurl = {https://scixplorer.org/abs/2012A&A...547A..36A},
+      adsnote = {Provided by the SAO/NASA Astrophysics Data System}
+}
+
+@ARTICLE{Holtzman2015,
+       author = {{Holtzman}, Jon A. and {Shetrone}, Matthew and {Johnson}, Jennifer A. and {Allende Prieto}, Carlos and {Anders}, Friedrich and {Andrews}, Brett and {Beers}, Timothy C. and {Bizyaev}, Dmitry and {Blanton}, Michael R. and {Bovy}, Jo and {Carrera}, Ricardo and {Chojnowski}, S. Drew and {Cunha}, Katia and {Eisenstein}, Daniel J. and {Feuillet}, Diane and {Frinchaboy}, Peter M. and {Galbraith-Frew}, Jessica and {Garc{\'\i}a P{\'e}rez}, Ana E. and {Garc{\'\i}a-Hern{\'a}ndez}, D.~A. and {Hasselquist}, Sten and {Hayden}, Michael R. and {Hearty}, Fred R. and {Ivans}, Inese and {Majewski}, Steven R. and {Martell}, Sarah and {Meszaros}, Szabolcs and {Muna}, Demitri and {Nidever}, David and {Nguyen}, Duy Cuong and {O'Connell}, Robert W. and {Pan}, Kaike and {Pinsonneault}, Marc and {Robin}, Annie C. and {Schiavon}, Ricardo P. and {Shane}, Neville and {Sobeck}, Jennifer and {Smith}, Verne V. and {Troup}, Nicholas and {Weinberg}, David H. and {Wilson}, John C. and {Wood-Vasey}, W.~M. and {Zamora}, Olga and {Zasowski}, Gail},
+        title = "{Abundances, Stellar Parameters, and Spectra from the SDSS-III/APOGEE Survey}",
+      journal = {\aj},
+     keywords = {astronomical databases: miscellaneous, Galaxy: abundances, stars: abundances, surveys, Astrophysics - Astrophysics of Galaxies, Astrophysics - Instrumentation and Methods for Astrophysics, Astrophysics - Solar and Stellar Astrophysics},
+         year = 2015,
+        month = nov,
+       volume = {150},
+       number = {5},
+          eid = {148},
+        pages = {148},
+          doi = {10.1088/0004-6256/150/5/148},
+archivePrefix = {arXiv},
+       eprint = {1501.04110},
+ primaryClass = {astro-ph.GA},
+       adsurl = {https://scixplorer.org/abs/2015AJ....150..148H},
+      adsnote = {Provided by the SAO/NASA Astrophysics Data System}
+}
+
+@ARTICLE{Knudstrup2024,
+       author = {{Knudstrup}, E. and {Albrecht}, S.~H. and {Winn}, J.~N. and {Gandolfi}, D. and {Zanazzi}, J.~J. and {Persson}, C.~M. and {Fridlund}, M. and {Marcussen}, M.~L. and {Chontos}, A. and {Keniger}, M.~A.~F. and {Eisner}, N.~L. and {Bieryla}, A. and {Isaacson}, H. and {Howard}, A.~W. and {Hirsch}, L.~A. and {Murgas}, F. and {Narita}, N. and {Palle}, E. and {Kawai}, Y. and {Baker}, D.},
+        title = "{Obliquities of exoplanet host stars: Nineteen new and updated measurements, and trends in the sample of 205 measurements}",
+      journal = {\aap},
+     keywords = {planets and satellites: dynamical evolution and stability, planets and satellites: formation, planet-star interactions, Astrophysics - Earth and Planetary Astrophysics},
+         year = 2024,
+        month = oct,
+       volume = {690},
+          eid = {A379},
+        pages = {A379},
+          doi = {10.1051/0004-6361/202450627},
+archivePrefix = {arXiv},
+       eprint = {2408.09793},
+ primaryClass = {astro-ph.EP},
+       adsurl = {https://scixplorer.org/abs/2024A&A...690A.379K},
       adsnote = {Provided by the SAO/NASA Astrophysics Data System}
 }
 
