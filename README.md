@@ -63,13 +63,16 @@ zeta (macroturbulence)
   3.5 - 4.0    : linear in log g between Carney(3.5) and the dwarf value at log g = 4.0.
 
 xi (microturbulence)
-  Bruntt et al. (2010) inside its range (log g > 4.0, 5000-6500 K); elsewhere Adibekyan
-  et al. (2012, A&A 547, A36) Eq. 1 with Teff clipped to its 4500-6500 K range (valid for
-  log g 3-5). Linear blends over 5000-5250 K, 6250-6500 K and log g 4.0-4.2 (inside both
-  calibrations) join the two; pure Bruntt for 5250-6250 K, log g >= 4.2.
-  Giants: Holtzman et al. (2015, APOGEE DR12) Eq. 1, xi = 2.478 - 0.325 log g (fit to
-  log g < 3.8, [M/H] > -1), blended linearly into the dwarf relation over log g 3.0-3.8,
-  where both are inside their calibrations.
+  log g >= 4.2, 5250-6250 K : Bruntt et al. (2010), as in Knudstrup et al. (2024)
+                              (Bruntt's own range: log g > 4.0, 5000-6500 K).
+  other dwarfs/subgiants    : Adibekyan et al. (2012, A&A 547, A36) Eq. 1, Teff clipped
+                              to its 4500-6500 K calibration (log g 3-5).
+  log g <= 3.0              : Holtzman et al. (2015, APOGEE DR12) Eq. 1,
+                              xi = 2.478 - 0.325 log g (fit to log g < 3.8, [M/H] > -1).
+  blends (linear)           : Bruntt <-> Adibekyan over 5000-5250 K, 6250-6500 K and
+                              log g 4.0-4.2; Holtzman <-> dwarf relation over log g 3.0-3.8.
+                              Every blend lies inside both calibrations, so Bruntt is
+                              never extrapolated.
 """
 
 import numpy as np
@@ -158,7 +161,8 @@ def estimate_vmic(teff, logg, feh=0.0):
     return max(float(v), 0.0)
 
 
-print("zeta = %.2f km/s, xi = %.2f km/s" % (estimate_vmac(3678, 4.5), estimate_vmic(3678, 4.5)))
+teff, logg, feh = 3678, 4.5, 0.23   # feh is accepted but unused: none of the adopted relations has an [Fe/H] term
+print("zeta = %.2f km/s, xi = %.2f km/s" % (estimate_vmac(teff, logg, feh), estimate_vmic(teff, logg, feh)))
 ```
 
 </details>
