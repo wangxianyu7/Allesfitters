@@ -6,7 +6,11 @@ To achieve faster modeling, I replaced ellc \citep{ellc} with PyTransit \citep{P
 
 The most notable feature of Allesfitters is its incorporation of one of the most realistic Rossiter-McLaughlin models, \cite{Hirano2011}.
 
-Compared to the \cite{Ohta2005} model, the \cite{Hirano2011} model introduces more parameters, especially microturbulent velocities ($V_\xi$) and macroturbulent velocities ($V_\zeta$). Some empirical relations can be used to calculate these parameters, followed by applying Gaussian priors on them (typically 1 km/s). For $V_\zeta$ and $V_\xi$, the relations from \cite{Doyle2014} and \cite{Bruntt2010} are preferred, respectively. Both have valid ranges (see code below). Outside these ranges, the empirical relations calibrated by the Gaia-ESO Survey working groups are adopted \citep{Blanco2014HighResolutionSpectralLibrary, Blanco2014iSpec, Blanco2019iSpec}.
+Compared to the \cite{Ohta2005} model, the \cite{Hirano2011} model introduces more parameters, especially microturbulent velocities ($V_\xi$) and macroturbulent velocities ($V_\zeta$). Some empirical relations can be used to calculate these parameters, followed by applying Gaussian priors on them (typically 1 km/s). For $V_\xi$, the relation of \cite{Bruntt2010} is used inside its valid range, and the Gaia-ESO Survey relation outside it \citep{Blanco2014HighResolutionSpectralLibrary, Blanco2014iSpec, Blanco2019iSpec}. For $V_\zeta$ of dwarfs and subgiants ($\log g \geq 3.5$), the relation of \cite{Doyle2014} is used inside its calibration (5200-6400 K; $\log g$ clipped to 4.0-4.6). Outside it, the \cite{Valenti2005} slope (1/650 km/s per K) is anchored to \cite{Doyle2014} at the nearest edge, so $V_\zeta$ is continuous and decreases toward cool stars. On the cool side this is \cite{Valenti2005} re-zeroed to the Doyle solar value (3.21 km/s), which \cite{Doyle2014} (Sect. 4.1.2) show agrees with their relation below 5800 K; above 6400 K it is an extrapolation. Doyle's quadratic itself is not extrapolated: it has its minimum at 5195 K and would rise again toward cool stars (8.3 km/s at 3500 K). The Gaia-ESO $V_\zeta$ relation is kept only for giants ($\log g < 3.5$); for cool dwarfs it also rises (6.9 km/s at 3500 K). $V_\zeta$ here is the radial-tangential macroturbulence of \cite{Hirano2011}.
+
+<p align="center"><img src="figures/vmac_teff.png" width="640" alt="Adopted macroturbulence V_zeta versus Teff for log g = 4.0, 4.44 and 4.7, compared with the previous Doyle + GES relation, Doyle+2014 extrapolated, and raw Valenti & Fischer 2005"></p>
+
+*Adopted $V_\zeta(T_{\rm eff})$ for three surface gravities (blue), with the previous Doyle + GES relation (dashed), Doyle+2014 extrapolated outside its calibration (dotted), and raw Valenti & Fischer (2005) (dash-dot). The shaded band is the Doyle+2014 calibration range; outside it the curves follow the VF05 slope from the Doyle edge value.*
 
 If you use this code, I would appreciate it if you cite \citep{allesfitter-paper, allesfitter-code, Wang2024}.
 Enjoy!
@@ -43,148 +47,65 @@ Mar 07, 2025: Updated README
 
 
 ```Python
-
-# The code below is modified from iSpec. (https://github.com/marblestation/iSpec/blob/d21ee5125fb170d09353e937b24ff0b0049a0224/ispec/common.py#L1027)
+# Adapted from iSpec (https://github.com/marblestation/iSpec/blob/d21ee5125fb170d09353e937b24ff0b0049a0224/ispec/common.py#L1027)
+# and allesfast/star/broadening.py (2026-12-20). All velocities in km/s.
 import numpy as np
-def _estimate_vmac_doyle2014(teff, logg, feh):
-    """
-    Estimate Macroturbulence velocity (Vmac) by using an empirical relation
-    considering the effective temperature, surface gravity and metallicity.
 
-    The relation was constructed by Doyle et al. (2014), which is only valid
-    for the Teff range 5200 to 6400 K, and the log g range 4.0 to 4.6 dex.
-    """
-    t0 = 5777
-    g0 = 4.44
+### vmac (zeta, radial-tangential)
+VF05_SLOPE = 1.0 / 650.0   # km/s per K, Valenti & Fischer (2005): vmac = 3.98 + (Teff-5770)/650
 
+def _vmac_doyle2014_clipped(teff, logg):
+    # Doyle et al. (2014) Eq. 8; calibrated for 5200-6400 K, logg 4.0-4.6 (logg clipped here)
+    # https://ui.adsabs.harvard.edu/abs/2014MNRAS.444.3592D/abstract
+    t0, g0 = 5777, 4.44
+    g = min(max(logg, 4.0), 4.6)
+    return 3.21 + 2.33e-3*(teff - t0) + 2e-6*(teff - t0)**2 - 2*(g - g0)
 
-    if teff < 5200 or teff > 6400 or logg < 4.0 or logg > 4.6:
-        return np.nan
-
+def _vmac_ges(teff, logg, feh):
+    # Gaia-ESO Survey (M. Bergemann), as implemented in iSpec; used here for giants only
+    t0, g0 = 5500, 4.0
     if logg >= 3.5:
         if teff >= 5000:
-            # main sequence and subgiants (RGB)
-            vmac = 3.21 + 2.33e-3*(teff-t0) + 2e-6*(teff-t0)**2 - 2*(logg-g0)
-        else:
-            # main sequence
-            vmac = 3.21 + 2.33e-3*(teff-t0) + 2e-6*(teff-t0)**2 - 2*(logg-g0)
-    else:
-        # Out of the calibrated limits
-        vmac = 0.
+            return 3*(1.15 + 7e-4*(teff-t0) + 1.2e-6*(teff-t0)**2 - 0.13*(logg-g0) + 0.13*(logg-g0)**2 - 0.37*feh - 0.07*feh**2)
+        return 3*(1.15 + 2e-4*(teff-t0) + 3.95e-7*(teff-t0)**2 - 0.13*(logg-g0) + 0.13*(logg-g0)**2)
+    return 3*(1.15 + 2.2e-5*(teff-t0) - 0.5e-7*(teff-t0)**2 - 0.1*(logg-g0) + 0.04*(logg-g0)**2 - 0.37*feh - 0.07*feh**2)
 
-    return vmac
+def estimate_vmac(teff, logg, feh):
+    """logg >= 3.5: Doyle2014 inside 5200-6400 K; outside, Doyle at the nearest edge plus the
+    VF05 slope (cool side = VF05 re-zeroed to the 3.21 km/s Sun, Doyle+2014 Sect. 4.1.2;
+    hot side = extrapolation). logg < 3.5: GES."""
+    if logg < 3.5:
+        return max(float(_vmac_ges(teff, logg, feh)), 0.0)
+    edge = min(max(teff, 5200.0), 6400.0)
+    return max(float(_vmac_doyle2014_clipped(edge, logg) + VF05_SLOPE*(teff - edge)), 0.0)
 
-def _estimate_vmac_ges(teff, logg, feh):
-    """
-    Estimate Macroturbulence velocity (Vmic) by using an empirical relation
-    considering the effective temperature, surface gravity and metallicity.
-
-    The relation was constructed by Maria Bergemann for the Gaia ESO Survey.
-    """
-    t0 = 5500
-    g0 = 4.0
-
-    if logg >= 3.5:
-        if teff >= 5000:
-            # main sequence and subgiants (RGB)
-            vmac = 3*(1.15 + 7e-4*(teff-t0) + 1.2e-6*(teff-t0)**2 - 0.13*(logg-g0) + 0.13*(logg-g0)**2 - 0.37*feh - 0.07*feh**2)
-        else:
-            # main sequence
-            vmac = 3*(1.15 + 2e-4*(teff-t0) + 3.95e-7*(teff-t0)**2 - 0.13*(logg-g0) + 0.13*(logg-g0)**2)
-    else:
-        # giants (RGB/AGB)
-        vmac = 3*(1.15 + 2.2e-5*(teff-t0) - 0.5e-7*(teff-t0)**2 - 0.1*(logg-g0) + 0.04*(logg-g0)**2 - 0.37*feh - 0.07*feh**2)
-
-    return vmac
-
-def estimate_vmac(teff, logg, feh, relation='GES'):
-    """
-    Estimate Macroturbulence velocity (Vmic) by using an empirical relation
-    considering the effective temperature, surface gravity and metallicity.
-
-    By default, the selected relation was constructed by Maria Bergemann
-    for the Gaia ESO Survey. Alternatively, "relation='Doyle2014'" implements
-    a relation for dwrafs (Doyle et al, 2014).
-    """
-    if relation == 'Doyle2014':
-        vmac = _estimate_vmac_doyle2014(teff, logg, feh)
-    else:
-        vmac = _estimate_vmac_ges(teff, logg, feh)
-    vmac = float("%.2f" % vmac)
-    return vmac
-
-### vmic
-def _estimate_vmic_ges(teff, logg, feh):
-    """
-    Estimate Microturbulence velocity (Vmic) by using an empirical relation
-    considering the effective temperature, surface gravity and metallicity.
-
-    The relation was constructed based on the UVES Gaia ESO Survey iDR1 data,
-    results for the benchmark stars (Jofre et al. 2013),
-    and globular cluster data from external literature sources.
-
-    Source: http://great.ast.cam.ac.uk/GESwiki/GesWg/GesWg11/Microturbulence
-    """
-    t0 = 5500
-    g0 = 4.0
-
-    if logg >= 3.5:
-        if teff >= 5000:
-            # main sequence and subgiants (RGB)
-            vmic = 1.05 + 2.51e-4*(teff-t0) + 1.5e-7*(teff-t0)**2 - 0.14*(logg-g0) - 0.05e-1*(logg-g0)**2 + 0.05*feh + 0.01*feh**2
-        else:
-            # main sequence
-            vmic = 1.05 + 2.51e-4*(5000-t0) + 1.5e-7*(5000-t0)**2 - 0.14*(logg-g0) - 0.05e-1*(logg-g0)**2 + 0.05*feh + 0.01*feh**2
-    else:
-        # giants (RGB/AGB)
-        vmic = 1.25 + 4.01e-4*(teff-t0) + 3.1e-7*(teff-t0)**2 - 0.14*(logg-g0) - 0.05e-1*(logg-g0)**2 + 0.05*feh + 0.01*feh**2
-    vmic = float("%.2f" % vmic)
-    return vmic
-
-def _estimate_vmic_Bruntt2010(teff, logg, feh):
-    # valid range: logg > 4, 5000< teff < 6500 
+### vmic (xi)
+def _vmic_bruntt2010(teff, logg, feh):
+    # Bruntt et al. (2010); valid for logg > 4, 5000 < Teff < 6500 K
     # https://ui.adsabs.harvard.edu/abs/2010MNRAS.405.1907B/abstract
-    t0 = 5700
-    g0 = 4.0
-
     if logg < 4 or teff < 5000 or teff > 6500:
         return np.nan
+    t0 = 5700
+    return 1.01 + 4.561e-4*(teff - t0) + 2.75e-7*(teff - t0)**2
 
-    vmic = 1.01 + 4.5610e-4*(teff-t0) + 2.75e-7*(teff-t0)**2
-  
-    vmic = float("%.2f" % vmic)
-    return vmic
+def _vmic_ges(teff, logg, feh):
+    # Gaia-ESO Survey (M. Bergemann); dwarfs: Teff floored at 5000 K
+    t0, g0 = 5500, 4.0
+    if logg >= 3.5:
+        t = max(teff, 5000)
+        return 1.05 + 2.51e-4*(t-t0) + 1.5e-7*(t-t0)**2 - 0.14*(logg-g0) - 0.005*(logg-g0)**2 + 0.05*feh + 0.01*feh**2
+    return 1.25 + 4.01e-4*(teff-t0) + 3.1e-7*(teff-t0)**2 - 0.14*(logg-g0) - 0.005*(logg-g0)**2 + 0.05*feh + 0.01*feh**2
 
-def estimate_vmic(teff, logg, feh, relation='GES'):
-    """
-    Estimate Microturbulence velocity (Vmic) by using an empirical relation
-    considering the effective temperature, surface gravity and metallicity.
-
-    By default, the selected relation was constructed by Maria Bergemann
-    for the Gaia ESO Survey. Alternatively, "relation='Doyle2014'" implements
-    a relation for dwrafs (Doyle et al, 2014).
-    """
-    if relation == 'Bruntt2010':
-        vmac = _estimate_vmic_Bruntt2010(teff, logg, feh)
-    else:
-        vmac = _estimate_vmic_ges(teff, logg, feh)
-    vmac = float("%.2f" % vmac)
-    return vmac
+def estimate_vmic(teff, logg, feh):
+    """Bruntt2010 inside its range, GES outside."""
+    v = _vmic_bruntt2010(teff, logg, feh)
+    if np.isnan(v):
+        v = _vmic_ges(teff, logg, feh)
+    return max(float(v), 0.0)
 
 
-teff = 3678
-logg = 4.5
-feh = 0.23
-
-vmic = estimate_vmic(teff, logg, feh, relation='Bruntt2010')
-if np.isnan(vmic):
-    vmic = estimate_vmic(teff, logg, feh, relation='GES')
-
-vmac = estimate_vmac(teff, logg, feh, relation='Doyle2014')
-if np.isnan(vmac):
-    vmac = estimate_vmac(teff, logg, feh, relation='GES')
-
-print(vmac,vmic)
+teff, logg, feh = 3678, 4.5, 0.23
+print('vmac = %.2f km/s, vmic = %.2f km/s' % (estimate_vmac(teff, logg, feh), estimate_vmic(teff, logg, feh)))
 ```
 
 </details>
@@ -213,6 +134,21 @@ archivePrefix = {arXiv},
        adsurl = {https://ui.adsabs.harvard.edu/abs/2014MNRAS.444.3592D},
       adsnote = {Provided by the SAO/NASA Astrophysics Data System}
 }
+@ARTICLE{Valenti2005,
+       author = {{Valenti}, Jeff A. and {Fischer}, Debra A.},
+        title = "{Spectroscopic Properties of Cool Stars (SPOCS). I. 1040 F, G, and K Dwarfs from Keck, Lick, and AAT Planet Search Programs}",
+      journal = {\apjs},
+     keywords = {Catalogs, Stars: Abundances, Stars: Fundamental Parameters, Stars: Late-Type, Techniques: Spectroscopic},
+         year = 2005,
+        month = jul,
+       volume = {159},
+       number = {1},
+        pages = {141-166},
+          doi = {10.1086/430500},
+       adsurl = {https://scixplorer.org/abs/2005ApJS..159..141V},
+      adsnote = {Provided by the SAO/NASA Astrophysics Data System}
+}
+
 @ARTICLE{Bruntt2010,
        author = {{Bruntt}, H. and {Bedding}, T.~R. and {Quirion}, P. -O. and {Lo Curto}, G. and {Carrier}, F. and {Smalley}, B. and {Dall}, T.~H. and {Arentoft}, T. and {Bazot}, M. and {Butler}, R.~P.},
         title = "{Accurate fundamental parameters for 23 bright solar-type stars}",
